@@ -78,20 +78,29 @@ def set_progress(uid, job_id, status, stage, progress, log_line=None):
 
 
 def find_queued_jobs(limit=1):
-    """Return [(uid, job_id, job_dict)] for the oldest queued jobs."""
+    """Return [(uid, job_id, job_dict)] for the oldest queued jobs.
+
+    Uses a collection-group scan over every user's jobs. Scanning the
+    "users" collection itself does not work here: the web app only ever
+    writes subcollection documents (jobs and settings) and never a
+    users/{uid} document, and Firestore does not list documents that
+    exist only as subcollection parents, so the old scan found no users
+    and therefore no queued jobs. Filtering and sorting happen in
+    Python, which also keeps the lookup free of composite-index
+    requirements; the job count in this app is small.
+    """
+    import datetime
+
+    epoch = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
     found = []
-    users = db().collection("users").stream()
-    for user in users:
-        jobs = db().collection("users").document(user.id) \
-            .collection("jobs") \
-            .where("status", "==", "queued") \
-            .order_by("createdAt") \
-            .limit(limit - len(found)).stream()
-        for job in jobs:
-            found.append((user.id, job.id, job.to_dict()))
-            if len(found) >= limit:
-                return found
-    return found
+    for snap in db().collection_group("jobs").stream():
+        job = snap.to_dict() or {}
+        if job.get("status") != "queued":
+            continue
+        uid = snap.reference.parent.parent.id
+        found.append((job.get("createdAt") or epoch, uid, snap.id, job))
+    found.sort(key=lambda item: item[0])
+    return [(uid, job_id, job) for _, uid, job_id, job in found[:limit]]
 
 
 def download_voice_sample(uid, settings, dest_path):

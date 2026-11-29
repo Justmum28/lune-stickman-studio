@@ -83,8 +83,11 @@ def process(uid, job_id):
 
         progress("storyboard", "Planning the storyboard", 65,
                  "Planning the stickman storyboard.")
+        # Plan against the voiceover's real length, not the requested
+        # duration, so the picture covers the whole narration instead
+        # of ending early (the renderer cuts at the shorter stream).
         scenes = nvidia_client.plan_storyboard(
-            api_key, model, title, script, duration)
+            api_key, model, title, script, max(duration, round(heard)))
         fio.update_job(uid, job_id, storyboard=scenes)
         progress("storyboard", "Planning the storyboard", 75,
                  f"Storyboard planned: {len(scenes)} scenes.")

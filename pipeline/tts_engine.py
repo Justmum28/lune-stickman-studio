@@ -13,11 +13,20 @@ import subprocess
 
 def synthesize(text, out_wav, voice_sample=None, log=print):
     """Generate narration audio. Returns out_wav."""
-    try:
-        _f5_tts(text, out_wav, voice_sample, log)
-        return out_wav
-    except Exception as exc:  # fall back to Kokoro, as taught in class
-        log(f"F5-TTS failed ({exc}); falling back to Kokoro.")
+    # F5-TTS is the cloning engine: its infer() requires a reference
+    # file and reference text, so without an uploaded voice sample it
+    # can only fail (seen in both test runs on 29 Nov 2026:
+    # "F5TTS.infer() missing 2 required positional arguments"). When
+    # there is no sample, go straight to Kokoro instead of paying the
+    # model-load time for a guaranteed failure.
+    if voice_sample and os.path.exists(voice_sample):
+        try:
+            _f5_tts(text, out_wav, voice_sample, log)
+            return out_wav
+        except Exception as exc:  # fall back to Kokoro, as taught in class
+            log(f"F5-TTS failed ({exc}); falling back to Kokoro.")
+    else:
+        log("No voice sample set; using Kokoro for the voiceover.")
     _kokoro(text, out_wav, log)
     return out_wav
 

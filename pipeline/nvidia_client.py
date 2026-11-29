@@ -15,7 +15,8 @@ BASE_URL = "https://integrate.api.nvidia.com/v1"
 WORDS_PER_SECOND = 2.5  # average narration pace used to size scripts
 
 
-def chat(api_key, model, system, user, max_tokens=2048, temperature=0.7):
+def chat(api_key, model, system, user, max_tokens=2048, temperature=0.7,
+         timeout=300, max_attempts=3):
     # The shared NVIDIA endpoint is sometimes slow to answer, and a
     # single read timeout used to kill the whole job (the first
     # storyboard call timed out after 300 seconds on 29 Nov 2026).
@@ -26,7 +27,7 @@ def chat(api_key, model, system, user, max_tokens=2048, temperature=0.7):
     # (401) still fail at once.
     last_exc = None
     resp = None
-    for attempt in range(3):
+    for attempt in range(max_attempts):
         try:
             resp = requests.post(
                 f"{BASE_URL}/chat/completions",
@@ -43,16 +44,16 @@ def chat(api_key, model, system, user, max_tokens=2048, temperature=0.7):
                     "max_tokens": max_tokens,
                     "temperature": temperature,
                 },
-                timeout=300,
+                timeout=timeout,
             )
         except (requests.exceptions.Timeout,
                 requests.exceptions.ConnectionError) as exc:
             last_exc = exc
             resp = None
-            if attempt < 2:
+            if attempt < max_attempts - 1:
                 time.sleep(15 * (attempt + 1))
             continue
-        if resp.status_code >= 500 and attempt < 2:
+        if resp.status_code >= 500 and attempt < max_attempts - 1:
             last_exc = RuntimeError(
                 f"NVIDIA endpoint returned HTTP {resp.status_code}.")
             resp = None
@@ -221,9 +222,20 @@ def plan_storyboard(api_key, model, title, script, duration_sec):
         "format: [{\"caption\": \"A new day begins\", \"pose\": \"wave\", "
         "\"prop\": \"sun\", \"seconds\": 4}]"
     )
-    raw = chat(api_key, model, system, user, max_tokens=4096,
-               temperature=0.4)
-    scenes = _extract_scenes(raw)
+    # The storyboard model is the slow step: on 29 Nov 2026 the
+    # debugged run failed here because the model did not answer
+    # within 300 seconds, three times in a row. Keep the attempts
+    # short and, if the model still does not deliver, build the
+    # storyboard from the script instead of letting the job die: a
+    # plain storyboard that lets the video finish beats a failed job.
+    scenes = None
+    try:
+        raw = chat(api_key, model, system, user, max_tokens=4096,
+                   temperature=0.4, timeout=180, max_attempts=2)
+        scenes = _extract_scenes(raw)
+    except Exception as exc:
+        print(f"Storyboard call failed ({exc}); "
+              "falling back to a script-based storyboard.")
     if scenes is None:
         # The model answered in prose instead of JSON (seen with the
         # current model on 29 Nov 2026). Ask once more, harder.
@@ -232,11 +244,16 @@ def plan_storyboard(api_key, model, title, script, duration_sec):
             "with the JSON array only: no words before or after it, no "
             "explanation, no markdown fences."
         )
-        raw = chat(api_key, model, system, strict_user,
-                   max_tokens=4096, temperature=0.2)
-        scenes = _extract_scenes(raw)
+        try:
+            raw = chat(api_key, model, system, strict_user,
+                       max_tokens=4096, temperature=0.2,
+                       timeout=180, max_attempts=2)
+            scenes = _extract_scenes(raw)
+        except Exception as exc:
+            print(f"Storyboard retry failed ({exc}); "
+                  "falling back to a script-based storyboard.")
     if scenes is None:
-        print("Storyboard model did not return JSON twice; "
+        print("Storyboard model did not return usable JSON; "
               "building a simple storyboard from the script instead.")
         scenes = _fallback_storyboard(script, duration_sec)
     valid_poses = {"stand", "walk", "run", "jump", "sit", "point",

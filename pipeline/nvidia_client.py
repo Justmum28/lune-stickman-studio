@@ -33,7 +33,21 @@ def chat(api_key, model, system, user, max_tokens=2048, temperature=0.7):
         timeout=300,
     )
     resp.raise_for_status()
-    return resp.json()["choices"][0]["message"]["content"].strip()
+    data = resp.json()
+    choices = data.get("choices") or []
+    choice = choices[0] if choices else {}
+    message = choice.get("message") or {}
+    # Some current models return the visible reply in "content", others
+    # leave it empty and put text in "reasoning_content"; a missing or
+    # null content used to crash here with
+    # "'NoneType' object has no attribute 'strip'".
+    content = message.get("content") or message.get("reasoning_content") or ""
+    content = content.strip()
+    if not content:
+        raise RuntimeError(
+            f"NVIDIA model {model} returned an empty reply "
+            f"(finish_reason={choice.get('finish_reason')}).")
+    return content
 
 
 def write_script(api_key, model, title, duration_sec):
@@ -53,7 +67,7 @@ def write_script(api_key, model, title, duration_sec):
         f"and end with a memorable closing line."
     )
     return chat(api_key, model, system, user,
-                max_tokens=max(512, target_words * 3))
+                max_tokens=max(1024, target_words * 4))
 
 
 def plan_storyboard(api_key, model, title, script, duration_sec):

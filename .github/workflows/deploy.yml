@@ -1,0 +1,48 @@
+# Lune Stickman Studio — deployment.
+#
+# Manual-only workflow: publishes the web app to Firebase Hosting and
+# deploys the Firestore security rules, using the same
+# FIREBASE_SERVICE_ACCOUNT secret as the video pipeline. Run it from
+# the repository's Actions tab ("Deploy Studio" -> "Run workflow")
+# whenever the front end or the rules change.
+name: Deploy Studio
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the studio code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install the Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Write the Firebase service account key
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::The FIREBASE_SERVICE_ACCOUNT secret is not set."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+
+      - name: Deploy hosting and rules
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
+        # Storage is not deployed yet: the project has no Storage bucket
+        # (provisioning one now requires the Blaze plan). Add "storage"
+        # back to this list once a bucket exists.
+        run: firebase deploy --only hosting,firestore:rules --project stickman-studio-7c7c8 --non-interactive

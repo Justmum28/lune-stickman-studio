@@ -1,0 +1,12 @@
+# Lune Stickman Studio pipeline (runs in GitHub Actions)
+firebase-admin>=6.5.0
+requests>=2.32.0
+huggingface_hub>=0.24.0
+Pillow>=10.4.0
+numpy>=1.26.0
+soundfile>=0.12.1
+# Voiceover: F5-TTS is the main engine (class choice), Kokoro the fallback.
+f5-tts>=1.1.0
+kokoro>=0.9.2
+# Used to transcribe the user's voice sample for F5-TTS voice cloning.
+faster-whisper>=1.0.0

@@ -41,7 +41,17 @@ def chat(api_key, model, system, user, max_tokens=2048, temperature=0.7):
     # leave it empty and put text in "reasoning_content"; a missing or
     # null content used to crash here with
     # "'NoneType' object has no attribute 'strip'".
-    content = message.get("content") or message.get("reasoning_content") or ""
+    raw_content = message.get("content")
+    if isinstance(raw_content, list):
+        # Some providers return content as a list of text parts.
+        parts = []
+        for part in raw_content:
+            if isinstance(part, dict):
+                parts.append(part.get("text") or part.get("content") or "")
+            elif isinstance(part, str):
+                parts.append(part)
+        raw_content = "".join(parts)
+    content = raw_content or message.get("reasoning_content") or ""
     content = content.strip()
     if not content:
         raise RuntimeError(

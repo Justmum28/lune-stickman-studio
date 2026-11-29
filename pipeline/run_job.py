@@ -35,8 +35,10 @@ def process(uid, job_id):
     title = job.get("title", "Untitled")
     duration = int(job.get("durationSec", 60))
 
-    api_key = (settings.get("nvidiaApiKey")
-               or os.environ.get("NVIDIA_API_KEY", "")).strip()
+    settings_key = (settings.get("nvidiaApiKey") or "").strip()
+    env_key = os.environ.get("NVIDIA_API_KEY", "").strip()
+    api_key = settings_key or env_key
+    fallback_key = env_key if env_key and env_key != api_key else ""
     model = (settings.get("nvidiaModel") or "").strip()
     if not api_key or not model:
         raise RuntimeError(
@@ -49,7 +51,17 @@ def process(uid, job_id):
     try:
         progress("writing_script", "Writing the script", 10,
                  f"Writing a {duration}-second script for \"{title}\".")
-        script = nvidia_client.write_script(api_key, model, title, duration)
+        try:
+            script = nvidia_client.write_script(api_key, model, title, duration)
+        except Exception:
+            if not fallback_key:
+                raise
+            # The key saved in Settings did not work (for example a key
+            # type the NIM endpoint rejects). Retry once with the
+            # workflow's own NVIDIA_API_KEY secret and use it throughout.
+            api_key = fallback_key
+            fallback_key = ""
+            script = nvidia_client.write_script(api_key, model, title, duration)
         fio.update_job(uid, job_id, script=script)
         progress("writing_script", "Writing the script", 25,
                  "Script finished.")

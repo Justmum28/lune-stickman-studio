@@ -195,6 +195,20 @@ async function loadSettings() {
   }
 }
 
+// Built-in model list, used when the browser cannot fetch the live list
+// from NVIDIA (the models endpoint does not allow cross-origin browser
+// calls from this site, so the fetch fails with "Failed to fetch").
+const FALLBACK_MODELS = [
+  "meta/llama-3.3-70b-instruct",
+  "meta/llama-3.1-405b-instruct",
+  "meta/llama-3.1-70b-instruct",
+  "meta/llama-3.1-8b-instruct",
+  "nvidia/llama-3.1-nemotron-70b-instruct",
+  "mistralai/mixtral-8x22b-instruct-v0.1",
+  "google/gemma-2-27b-it",
+  "qwen/qwen2.5-72b-instruct"
+];
+
 $("load-models-btn").addEventListener("click", async () => {
   const key = $("nvidia-key").value.trim();
   if (!key) {
@@ -221,7 +235,19 @@ $("load-models-btn").addEventListener("click", async () => {
     $("models-note").textContent =
       "Loaded " + sel.options.length + " models. Pick one and save.";
   } catch (err) {
-    $("models-note").textContent = "Could not load models: " + err.message;
+    const sel = $("nvidia-model");
+    const previous = sel.value;
+    sel.innerHTML = "";
+    for (const id of FALLBACK_MODELS) {
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = id;
+      sel.appendChild(opt);
+    }
+    if (previous) sel.value = previous;
+    $("models-note").textContent =
+      "The live model list could not be loaded in the browser, so the " +
+      "built-in list is shown instead. Pick one and save.";
   }
 });
 

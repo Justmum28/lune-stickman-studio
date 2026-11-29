@@ -198,15 +198,18 @@ async function loadSettings() {
 // Built-in model list, used when the browser cannot fetch the live list
 // from NVIDIA (the models endpoint does not allow cross-origin browser
 // calls from this site, so the fetch fails with "Failed to fetch").
+// Verified against NVIDIA's live catalogue on 29 November 2026: the
+// older Llama instruct models (3.1 / 3.3) have been retired from the
+// hosted endpoint and return 410 Gone, so they are not listed here.
 const FALLBACK_MODELS = [
-  "meta/llama-3.3-70b-instruct",
-  "meta/llama-3.1-405b-instruct",
-  "meta/llama-3.1-70b-instruct",
-  "meta/llama-3.1-8b-instruct",
-  "nvidia/llama-3.1-nemotron-70b-instruct",
-  "mistralai/mixtral-8x22b-instruct-v0.1",
-  "google/gemma-2-27b-it",
-  "qwen/qwen2.5-72b-instruct"
+  "mistralai/mistral-large-4-1t-a52b",
+  "moonshotai/kimi-k3.1-pro",
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "google/gemma-3-12b-it",
+  "minimaxai/minimax-m3.1-flash",
+  "z-ai/glm-5.3-flash",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "google/gemma-3-4b-it"
 ];
 
 $("load-models-btn").addEventListener("click", async () => {

@@ -7,6 +7,7 @@ only a fallback.
 """
 
 import json
+import time
 
 import requests
 
@@ -15,23 +16,41 @@ WORDS_PER_SECOND = 2.5  # average narration pace used to size scripts
 
 
 def chat(api_key, model, system, user, max_tokens=2048, temperature=0.7):
-    resp = requests.post(
-        f"{BASE_URL}/chat/completions",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-        },
-        timeout=300,
-    )
+    # The shared NVIDIA endpoint is sometimes slow to answer, and a
+    # single read timeout used to kill the whole job (the first
+    # storyboard call timed out after 300 seconds on 29 Nov 2026).
+    # Retry transport failures (timeouts, dropped connections) a few
+    # times before giving up; HTTP errors such as a retired model
+    # (410) are permanent and still fail at once.
+    last_exc = None
+    resp = None
+    for attempt in range(3):
+        try:
+            resp = requests.post(
+                f"{BASE_URL}/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
+                },
+                timeout=300,
+            )
+            break
+        except (requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError) as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(15 * (attempt + 1))
+    if resp is None:
+        raise last_exc
     resp.raise_for_status()
     data = resp.json()
     choices = data.get("choices") or []

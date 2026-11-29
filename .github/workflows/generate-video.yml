@@ -1,0 +1,91 @@
+# Lune Stickman Studio — the server.
+#
+# How a job flows (class design, FAC 3 Day 4):
+#   1. A user creates a job in the web app; it lands in Firestore
+#      with status "queued".
+#   2. This workflow picks the job up — either on its schedule or when
+#      dispatched manually with a user id and job id — and runs the
+#      pipeline in pipeline/run_job.py.
+#   3. The pipeline writes live progress back to the same Firestore job
+#      document, uploads the finished video to the Hugging Face dataset,
+#      and writes the video URL back to Firestore.
+#
+# Secrets used (set in the repo's Actions secrets):
+#   HF_TOKEN                 Hugging Face write token for the dataset
+#   HF_DATASET               e.g. Nroluk/lune-stickman-videos
+#   NVIDIA_API_KEY           fallback key; each user's own key, saved in
+#                            the Settings tab, is used first
+#   FIREBASE_SERVICE_ACCOUNT Firebase service-account JSON, so the
+#                            pipeline can read/write Firestore and
+#                            download voice samples from Storage
+name: Generate Stickman Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      uid:
+        description: "Firestore user id (blank = oldest queued job)"
+        required: false
+        default: ""
+      job_id:
+        description: "Job id (blank = oldest queued job)"
+        required: false
+        default: ""
+  schedule:
+    # Pick up queued jobs regularly; the run exits at once when the
+    # queue is empty.
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stickman-pipeline
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out the studio code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install pipeline dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r pipeline/requirements.txt
+
+      - name: Write the Firebase service account key
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::The FIREBASE_SERVICE_ACCOUNT secret is not set."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+
+      - name: Run the pipeline
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
+          FIREBASE_STORAGE_BUCKET: stickman-studio-7c7c8.firebasestorage.app
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET: ${{ secrets.HF_DATASET }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          if [ -n "${{ inputs.uid }}" ] && [ -n "${{ inputs.job_id }}" ]; then
+            python pipeline/run_job.py "${{ inputs.uid }}" "${{ inputs.job_id }}"
+          else
+            python pipeline/run_job.py
+          fi

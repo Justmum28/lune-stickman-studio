@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lune Stickman Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">LS</span>
+      <h1>Lune Stickman Studio</h1>
+    </div>
+    <div id="user-area" class="user-area hidden">
+      <img id="user-photo" class="avatar" alt="">
+      <span id="user-name"></span>
+      <button id="sign-out-btn" class="btn btn-ghost" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <!-- Signed-out view -->
+  <main id="signed-out-view" class="panel center">
+    <h2>Make stickman videos from a title</h2>
+    <p>Type a title, pick a duration, and the studio writes the script,
+       records the voiceover, draws the stickman story and returns a finished video.</p>
+    <button id="sign-in-btn" class="btn btn-primary" type="button">Sign in with Google</button>
+  </main>
+
+  <!-- Signed-in view -->
+  <main id="app-view" class="hidden">
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="studio" role="tab" type="button">Studio</button>
+      <button class="tab" data-tab="logs" role="tab" type="button">Logs</button>
+      <button class="tab" data-tab="settings" role="tab" type="button">Settings</button>
+    </nav>
+
+    <!-- Studio tab -->
+    <section id="tab-studio" class="tab-page">
+      <form id="job-form" class="panel">
+        <label for="job-title">Video title</label>
+        <input id="job-title" type="text" maxlength="120" required
+               placeholder="e.g. Why the tortoise beat the hare">
+        <label for="job-duration">Duration</label>
+        <select id="job-duration">
+          <option value="30">30 seconds</option>
+          <option value="60" selected>1 minute</option>
+          <option value="90">1 minute 30 seconds</option>
+          <option value="120">2 minutes</option>
+        </select>
+        <button class="btn btn-primary" type="submit">Create video</button>
+        <p id="job-form-note" class="note"></p>
+      </form>
+
+      <div class="panel">
+        <h3>Your videos</h3>
+        <div id="video-list" class="video-list">
+          <p class="note">No videos yet.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Logs tab -->
+    <section id="tab-logs" class="tab-page hidden">
+      <div class="panel">
+        <h3>Live job progress</h3>
+        <div id="job-list" class="job-list">
+          <p class="note">No jobs yet. Create one in the Studio tab.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings tab -->
+    <section id="tab-settings" class="tab-page hidden">
+      <form id="settings-form" class="panel">
+        <h3>NVIDIA NIM</h3>
+        <label for="nvidia-key">NVIDIA NIM API key</label>
+        <input id="nvidia-key" type="password" autocomplete="off"
+               placeholder="Paste your NVIDIA NIM API key">
+        <div class="row">
+          <button id="load-models-btn" class="btn" type="button">Load available models</button>
+          <span id="models-note" class="note"></span>
+        </div>
+        <label for="nvidia-model">Model</label>
+        <select id="nvidia-model">
+          <option value="">Load models, then pick one</option>
+        </select>
+        <button class="btn btn-primary" type="submit">Save settings</button>
+        <p id="settings-note" class="note"></p>
+      </form>
+
+      <form id="voice-form" class="panel">
+        <h3>Voice cloning</h3>
+        <p class="note">Upload a clear voice sample of at least 10 seconds.
+           The studio uses it to clone your voice for the voiceover.</p>
+        <input id="voice-file" type="file" accept="audio/*">
+        <button class="btn" type="submit">Upload voice sample</button>
+        <p id="voice-note" class="note"></p>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
